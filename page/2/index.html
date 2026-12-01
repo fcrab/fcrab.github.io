@@ -176,6 +176,92 @@
           <div id="js-content" class="content-ll">
             
   
+    <article id="post-230724_android_2" class="article article-type-post  article-index" itemscope itemprop="blogPost">
+  <div class="article-inner">
+    
+      <header class="article-header">
+        
+  
+    <h1 itemprop="name">
+      <a class="article-title" href="/2023/07/24/230724_android_2/">Android的文件存储</a>
+    </h1>
+  
+
+        
+        <a href="/2023/07/24/230724_android_2/" class="archive-article-date">
+  	<time datetime="2023-07-24T07:24:00.000Z" itemprop="datePublished"><i class="icon-calendar icon"></i>2023-07-24</time>
+</a>
+        
+      </header>
+    
+    <div class="article-entry" itemprop="articleBody">
+      
+        <h2 id="基本操作"><a href="#基本操作" class="headerlink" title="基本操作"></a>基本操作</h2><p>在目前版本下，可以获取到设备目录的一些API如下：</p>
+<figure class="highlight kotlin"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br></pre></td><td class="code"><pre><code class="hljs kotlin"><span class="hljs-keyword">val</span> addr1 = context.filesDir.absolutePath<br><span class="hljs-keyword">val</span> addr2 = context.getExternalFilesDir(<span class="hljs-literal">null</span>)<br><span class="hljs-keyword">val</span> addr3 = Environment.getExternalStorageDirectory()<br><span class="hljs-keyword">val</span> addr4 = Environment.getDownloadCacheDirectory()<br></code></pre></td></tr></table></figure>
+<p>打印一下结果</p>
+<figure class="highlight plaintext"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br></pre></td><td class="code"><pre><code class="hljs plaintext">dir1: /data/user/0/$packagename/files<br>dir2: /storage/emulated/0/Android/data/$packagename/files<br>dir3: /storage/emulated/0<br>dir4: /data/cache<br></code></pre></td></tr></table></figure>
+<p>先下结论：<code>addr3</code>是我们熟悉的地址,但在新的app里面很可能用不了了(不推荐使用),后面讨论。这里推荐使用<code>addr1</code>和<code>addr2</code>的方式进行存储.</p>
+<h2 id="分区存储"><a href="#分区存储" class="headerlink" title="分区存储"></a>分区存储</h2><p>造成这一切的原因是Android从10开始的分区存储配置,接下来我们根据targetAPI版本进行讨论</p>
+<h3 id="API-28-Android9-及以下"><a href="#API-28-Android9-及以下" class="headerlink" title="API 28(Android9)及以下"></a>API 28(Android9)及以下</h3><p>如果应用的配置在这一范围内，那么开发者将无需为存储位置而烦恼，对于需要存储在应用外部，甚至不希望应用卸载时候被删除的数据，可以任意操纵<code>Environment.getExternalStorageDirectory()</code>下的目录及文件，代价仅仅是向系统申请<code>android.permission.READ_EXTERNAL_STORAGE</code>权限</p>
+<p>targetAPI是23（6.0）以上的工程，记得先动态申请用户权限</p>
+<h3 id="API-29-Android10"><a href="#API-29-Android10" class="headerlink" title="API 29(Android10)"></a>API 29(Android10)</h3><p>在这一级别的工程里,如果直接调用如下代码：</p>
+<figure class="highlight kotlin"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br><span class="line">18</span><br></pre></td><td class="code"><pre><code class="hljs kotlin"><span class="hljs-keyword">try</span>&#123;<br>    <span class="hljs-keyword">val</span> addr3 = Environment.getExternalStorageDirectory()<br>    <span class="hljs-comment">//创建文件夹</span><br>    <span class="hljs-keyword">val</span> dirPath = <span class="hljs-string">&quot;<span class="hljs-variable">$addr3</span>/myFile/test_file&quot;</span><br>    <span class="hljs-comment">//创建文件</span><br>    <span class="hljs-keyword">val</span> filePath = <span class="hljs-string">&quot;<span class="hljs-variable">$addr3</span>/myFile/test_file.txt&quot;</span><br>    <br>    <span class="hljs-keyword">val</span> testDir = File(dirPath)<br>    <span class="hljs-keyword">val</span> testFile = File(filePath)<br><br>    <span class="hljs-keyword">if</span>(!testFile.exists())&#123;<br>        <span class="hljs-keyword">val</span> isMkSuccess = testDir.mkdirs()<br>        <span class="hljs-keyword">val</span> isFileMk = testFile.createNewFile()<br>        Log.d(TAG,<span class="hljs-string">&quot;mkdir result <span class="hljs-variable">$isMkSuccess</span>,<span class="hljs-variable">$isFileMk</span>&quot;</span>)<br>    &#125;<br>&#125;<span class="hljs-keyword">catch</span> (ex:Exception)&#123;<br>    ex.printStackTrace()<br>&#125;<br></code></pre></td></tr></table></figure>
+<p>以上代码<code>mkdir</code>将返回<code>false</code><br><code>createNewFile</code>将会打印出一个Exception:<code>java.io.IOException: No such file or directory</code>。</p>
+<p>但google在这里给了开发者一点缓冲的时间,只要在app mainfest中加入  <code>android:requestLegacyExternalStorage=&quot;true&quot;</code><br>app的访问外部存储行为可以保持在<code>API 29</code>以下，不受分区存储要求限制</p>
+<h3 id="API-30-Android11-及以上"><a href="#API-30-Android11-及以上" class="headerlink" title="API 30(Android11)及以上"></a>API 30(Android11)及以上</h3><p>在这一版本及以上，APP将被强制使用分区存储，推荐使用<br><code>context.fileDir</code>:获取APP的内部存储空间(即<code>data/data/&#123;packagename&#125;/files</code>)<br><code>context.getExternalFilesDir</code>:获取APP的外部存储空间(即<code>/storage/emulated/0/Android/data/&#123;packagename&#125;/files</code>)</p>
+
+      
+
+      
+    </div>
+    <div class="article-info article-info-index">
+      
+      
+	<div class="article-tag tagcloud">
+		<i class="icon-price-tags icon"></i>
+		<ul class="article-tag-list">
+			 
+        		<li class="article-tag-list-item">
+        			<a href="javascript:void(0)" class="js-tag article-tag-list-link color4">dev</a>
+        		</li>
+      		
+		</ul>
+	</div>
+
+      
+
+      
+        <p class="article-more-link">
+          <a class="article-more-a" href="/2023/07/24/230724_android_2/">展开全文 >></a>
+        </p>
+      
+
+      
+      <div class="clearfix"></div>
+    </div>
+  </div>
+</article>
+
+<aside class="wrap-side-operation">
+    <div class="mod-side-operation">
+        
+        <div class="jump-container" id="js-jump-container" style="display:none;">
+            <a href="javascript:void(0)" class="mod-side-operation__jump-to-top">
+                <i class="icon-font icon-back"></i>
+            </a>
+            <div id="js-jump-plan-container" class="jump-plan-container" style="top: -11px;">
+                <i class="icon-font icon-plane jump-plane"></i>
+            </div>
+        </div>
+        
+        
+    </div>
+</aside>
+
+
+
+
+  
     <article id="post-230626_android_1" class="article article-type-post  article-index" itemscope itemprop="blogPost">
   <div class="article-inner">
     
@@ -424,80 +510,6 @@
 
 
   
-    <article id="post-230609_note1" class="article article-type-post  article-index" itemscope itemprop="blogPost">
-  <div class="article-inner">
-    
-      <header class="article-header">
-        
-  
-    <h1 itemprop="name">
-      <a class="article-title" href="/2023/06/09/230609_note1/">只是为了不让tag空着</a>
-    </h1>
-  
-
-        
-        <a href="/2023/06/09/230609_note1/" class="archive-article-date">
-  	<time datetime="2023-06-09T06:17:00.000Z" itemprop="datePublished"><i class="icon-calendar icon"></i>2023-06-09</time>
-</a>
-        
-      </header>
-    
-    <div class="article-entry" itemprop="articleBody">
-      
-        <h2 id="碎碎念"><a href="#碎碎念" class="headerlink" title="碎碎念"></a>碎碎念</h2><p>本来以为我会在这个tag里面写一些生活片段，会有一些出游的片段，会有我学会拍照后拍到的帅气的场景<br>但事与愿违，无论是身体条件，还是赚钱的能力，这几年的疫情，都生动地刻画了一个年轻人直面自己成为一个再普通不过的中年人过程<br>还好，我仍对生活抱有期待，对这里以后的内容我也抱有期待</p>
-
-      
-
-      
-    </div>
-    <div class="article-info article-info-index">
-      
-      
-	<div class="article-tag tagcloud">
-		<i class="icon-price-tags icon"></i>
-		<ul class="article-tag-list">
-			 
-        		<li class="article-tag-list-item">
-        			<a href="javascript:void(0)" class="js-tag article-tag-list-link color5">note</a>
-        		</li>
-      		
-		</ul>
-	</div>
-
-      
-
-      
-        <p class="article-more-link">
-          <a class="article-more-a" href="/2023/06/09/230609_note1/">展开全文 >></a>
-        </p>
-      
-
-      
-      <div class="clearfix"></div>
-    </div>
-  </div>
-</article>
-
-<aside class="wrap-side-operation">
-    <div class="mod-side-operation">
-        
-        <div class="jump-container" id="js-jump-container" style="display:none;">
-            <a href="javascript:void(0)" class="mod-side-operation__jump-to-top">
-                <i class="icon-font icon-back"></i>
-            </a>
-            <div id="js-jump-plan-container" class="jump-plan-container" style="top: -11px;">
-                <i class="icon-font icon-plane jump-plane"></i>
-            </div>
-        </div>
-        
-        
-    </div>
-</aside>
-
-
-
-
-  
     <article id="post-230609_ai1" class="article article-type-post  article-index" itemscope itemprop="blogPost">
   <div class="article-inner">
     
@@ -543,6 +555,80 @@
       
         <p class="article-more-link">
           <a class="article-more-a" href="/2023/06/09/230609_ai1/">展开全文 >></a>
+        </p>
+      
+
+      
+      <div class="clearfix"></div>
+    </div>
+  </div>
+</article>
+
+<aside class="wrap-side-operation">
+    <div class="mod-side-operation">
+        
+        <div class="jump-container" id="js-jump-container" style="display:none;">
+            <a href="javascript:void(0)" class="mod-side-operation__jump-to-top">
+                <i class="icon-font icon-back"></i>
+            </a>
+            <div id="js-jump-plan-container" class="jump-plan-container" style="top: -11px;">
+                <i class="icon-font icon-plane jump-plane"></i>
+            </div>
+        </div>
+        
+        
+    </div>
+</aside>
+
+
+
+
+  
+    <article id="post-230609_note1" class="article article-type-post  article-index" itemscope itemprop="blogPost">
+  <div class="article-inner">
+    
+      <header class="article-header">
+        
+  
+    <h1 itemprop="name">
+      <a class="article-title" href="/2023/06/09/230609_note1/">只是为了不让tag空着</a>
+    </h1>
+  
+
+        
+        <a href="/2023/06/09/230609_note1/" class="archive-article-date">
+  	<time datetime="2023-06-09T06:17:00.000Z" itemprop="datePublished"><i class="icon-calendar icon"></i>2023-06-09</time>
+</a>
+        
+      </header>
+    
+    <div class="article-entry" itemprop="articleBody">
+      
+        <h2 id="碎碎念"><a href="#碎碎念" class="headerlink" title="碎碎念"></a>碎碎念</h2><p>本来以为我会在这个tag里面写一些生活片段，会有一些出游的片段，会有我学会拍照后拍到的帅气的场景<br>但事与愿违，无论是身体条件，还是赚钱的能力，这几年的疫情，都生动地刻画了一个年轻人直面自己成为一个再普通不过的中年人过程<br>还好，我仍对生活抱有期待，对这里以后的内容我也抱有期待</p>
+
+      
+
+      
+    </div>
+    <div class="article-info article-info-index">
+      
+      
+	<div class="article-tag tagcloud">
+		<i class="icon-price-tags icon"></i>
+		<ul class="article-tag-list">
+			 
+        		<li class="article-tag-list-item">
+        			<a href="javascript:void(0)" class="js-tag article-tag-list-link color5">note</a>
+        		</li>
+      		
+		</ul>
+	</div>
+
+      
+
+      
+        <p class="article-more-link">
+          <a class="article-more-a" href="/2023/06/09/230609_note1/">展开全文 >></a>
         </p>
       
 
@@ -875,85 +961,6 @@
 
 
   
-    <article id="post-210221_toys_2" class="article article-type-post  article-index" itemscope itemprop="blogPost">
-  <div class="article-inner">
-    
-      <header class="article-header">
-        
-  
-    <h1 itemprop="name">
-      <a class="article-title" href="/2021/02/21/210221_toys_2/">20 模型收录小结 小比例篇</a>
-    </h1>
-  
-
-        
-        <a href="/2021/02/21/210221_toys_2/" class="archive-article-date">
-  	<time datetime="2021-02-21T04:09:10.000Z" itemprop="datePublished"><i class="icon-calendar icon"></i>2021-02-21</time>
-</a>
-        
-      </header>
-    
-    <div class="article-entry" itemprop="articleBody">
-      
-        <p>SEED和OO买的多，不代表我就不是UC党，我只是大爱无疆好吗？</p>
-<p>UC充斥着实在太多太多令人心爱的冷门机体。主角机千篇一律，冷门机脑洞大开。这里就不得不提高达的前两部作品，0079和正统续作0087Zeta。作为一个20年了才完整补全tv版zeta的伪高达爱好者，zeta给我留下的印象是：提坦斯好豪啊，2集一台新机。虽然0079的吉翁换机频率更高，但明显很多设计是临时拼凑，在往后的日子里都拿不出手的，甚至，会被逐渐归类到黑历史</p>
-<p>正因为冷门机太多，144比例的HG，RG成为了收集这类机体拼装模型几乎唯一的选择，尽量选择新开模的，会让自己的体验好得多</p>
-<p>以下，很多是凑单凑过来的：</p>
-        
-          <a class="article-more-a" href="/2021/02/21/210221_toys_2/#more">more >></a>
-        
-      
-
-      
-    </div>
-    <div class="article-info article-info-index">
-      
-      
-	<div class="article-tag tagcloud">
-		<i class="icon-price-tags icon"></i>
-		<ul class="article-tag-list">
-			 
-        		<li class="article-tag-list-item">
-        			<a href="javascript:void(0)" class="js-tag article-tag-list-link color5">toys</a>
-        		</li>
-      		
-		</ul>
-	</div>
-
-      
-
-      
-        <p class="article-more-link">
-          <a class="article-more-a" href="/2021/02/21/210221_toys_2/">展开全文 >></a>
-        </p>
-      
-
-      
-      <div class="clearfix"></div>
-    </div>
-  </div>
-</article>
-
-<aside class="wrap-side-operation">
-    <div class="mod-side-operation">
-        
-        <div class="jump-container" id="js-jump-container" style="display:none;">
-            <a href="javascript:void(0)" class="mod-side-operation__jump-to-top">
-                <i class="icon-font icon-back"></i>
-            </a>
-            <div id="js-jump-plan-container" class="jump-plan-container" style="top: -11px;">
-                <i class="icon-font icon-plane jump-plane"></i>
-            </div>
-        </div>
-        
-        
-    </div>
-</aside>
-
-
-
-
-  
   
     <nav id="page-nav">
       <a class="extend prev" rel="prev" href="/">&lt; Prev</a><a class="page-number" href="/">1</a><span class="page-number current">2</span><a class="page-number" href="/page/3/">3</a><a class="page-number" href="/page/4/">4</a><a class="extend next" rel="next" href="/page/3/">Next &gt; </a>
@@ -1060,11 +1067,11 @@ return o(i(t),arguments.length<2?void 0:u(arguments[1]))}})},function(t,n,r){var
               </li>
              
               <li class="article-tag-list-item">
-                <a href="javascript:void(0)" class="js-tag color5">note</a>
+                <a href="javascript:void(0)" class="js-tag color3">ai</a>
               </li>
              
               <li class="article-tag-list-item">
-                <a href="javascript:void(0)" class="js-tag color3">ai</a>
+                <a href="javascript:void(0)" class="js-tag color5">note</a>
               </li>
              
               <li class="article-tag-list-item">
